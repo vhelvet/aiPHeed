@@ -313,6 +313,72 @@ class TestReviewPipeline:
         assert r.status_code == 400
         assert r.json()["error"]["code"] == "already_staged"
 
+    def test_full_queue_lists_only_the_served_forecast_quarters(self, api, monkeypatch):
+        # E196 forecast 2027-Q3 and Q4 and seeded review rows for them; FINAL does not forecast those quarters.
+        # The leftover rows have no forecast behind them and must not appear in the Review tab.
+        import asyncio
+        from app.db.models import ReviewRecord
+        from app.services import review as rv
+
+        served = rv.served_quarters()
+        stale = "2030-Q4"
+        assert stale not in served
+
+        async def _seed_stale():
+            async with api.session_factory() as db:
+                db.add(ReviewRecord(
+                    id=rv.review_id("batangas", stale), province_code="0410", province_id="batangas",
+                    province_name="Batangas", quarter=stale, risk_score=0.007, risk_level="low", status=rv.STAGED,
+                ))
+                await db.commit()
+
+        asyncio.run(_seed_stale())
+        make_user(api)
+        data = api.get("/api/v1/admin/review", headers=auth_headers(api)).json()["data"]
+        assert data, "the served quarters' rows are seeded"
+        assert {i["quarter"] for i in data} == set(served)
+
+        async def _still_stored():
+            async with api.session_factory() as db:
+                return await db.scalar(select(ReviewRecord).where(ReviewRecord.quarter == stale))
+
+        assert asyncio.run(_still_stored()) is not None, "hidden, not deleted"
+
+    def test_undecided_rows_follow_the_served_forecast_and_decided_rows_keep_theirs(self, api):
+        # 2026-11-16: local 2027-Q1 rows created under the old model showed 71-80% "High risk" in the queue (and a
+        # false early warning) while the map served FINAL's 24-28% "Low risk". A row nobody has decided on must show
+        # the forecast served now; an approved or rejected row keeps the score the admin acted on.
+        import asyncio
+        from app.db.models import ReviewRecord
+        from app.services import review as rv
+
+        quarter = rv.served_quarters()[0]
+        live = {p["id"]: p for p in api.get(f"/api/v1/provinces?quarter={quarter}").json()["data"]}
+        staged_id, approved_id, rejected_id = sorted(live)[:3]
+
+        async def _seed_old_snapshots():
+            async with api.session_factory() as db:
+                for pid, status, reason in ((staged_id, rv.STAGED, None), (approved_id, rv.PUBLISHED, None),
+                                            (rejected_id, rv.PENDING, "Old model, figures under review")):
+                    db.add(ReviewRecord(
+                        id=rv.review_id(pid, quarter), province_code=live[pid]["provinceCode"], province_id=pid,
+                        province_name=live[pid]["name"], quarter=quarter, risk_score=0.803, risk_level="high",
+                        status=status, rejection_reason=reason,
+                    ))
+                await db.commit()
+
+        asyncio.run(_seed_old_snapshots())
+        make_user(api)
+        data = {i["provinceId"]: i for i in api.get("/api/v1/admin/review", headers=auth_headers(api)).json()["data"]}
+
+        assert data[staged_id]["riskScore"] == pytest.approx(live[staged_id]["riskScore"])
+        assert data[staged_id]["riskLevel"] == live[staged_id]["riskLevel"]
+        assert data[staged_id]["status"] == "Staged"
+        for pid, status in ((approved_id, "Approved"), (rejected_id, "Rejected")):
+            assert data[pid]["riskScore"] == pytest.approx(0.803)
+            assert data[pid]["riskLevel"] == "high"
+            assert data[pid]["status"] == status
+
     def test_unknown_review_item_is_404(self, api):
         make_user(api)
         headers = auth_headers(api)

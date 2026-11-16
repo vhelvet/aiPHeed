@@ -261,23 +261,41 @@ function apiErrorMessage(err: unknown, fallback: string): string {
 function ReviewSection() {
   const [open, setOpen] = useState<ReviewItem | null>(null);
   const [year, setYear] = useState<number | null>(null);
-  const [quarter, setQuarter] = useState<"all" | "Q1" | "Q2" | "Q3" | "Q4">("all");
+  const [quarter, setQuarter] = useState<string>("all");
   const [tab, setTab] = useState<ReviewTab>("queue");
 
-  const { data: quartersRes } = useQuarters("nowcast");
-  const years = useMemo(() => {
-    // Every served quarter is reviewed, forecast quarters included (E196 serves 1-4 quarters ahead).
-    const set = new Set((quartersRes?.quarters ?? []).map((q) => q.year));
-    return Array.from(set).sort((a, b) => b - a);
-  }, [quartersRes]);
-  useEffect(() => {
-    if (year === null && years.length) setYear(years[0]);
-  }, [year, years]);
-
-  // Every quarter's rows in one call (a handful of provinces x ~20 quarters
-  // is small) and filter client-side, so switching Year/Quarter doesn't
-  // trigger a refetch.
+  // Every forecast quarter's rows in one call and filter client-side, so
+  // switching Year/Quarter doesn't trigger a refetch.
   const { data: reviewRes, isLoading } = useReviewQueue();
+  const { data: quartersRes } = useQuarters("nowcast");
+
+  // Only the quarters the model forecasts are reviewed. Rows left from an
+  // earlier model (E196 forecast 2027-Q3 and Q4) have no forecast behind them;
+  // the server leaves them out, and this guard keeps them off the page too.
+  const allItems = useMemo(() => {
+    const items = reviewRes?.data ?? [];
+    const served = new Set((quartersRes?.quarters ?? []).map((q) => q.id));
+    return served.size ? items.filter((it) => served.has(it.quarter)) : items;
+  }, [reviewRes, quartersRes]);
+
+  // Year and Quarter choices come from the forecast quarters themselves.
+  const years = useMemo(
+    () => Array.from(new Set(allItems.map((it) => Number(it.quarter.split("-")[0])))).sort((a, b) => b - a),
+    [allItems]
+  );
+  const quarterOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(allItems.filter((it) => year === null || it.quarter.startsWith(`${year}-`)).map((it) => it.quarter.split("-")[1]))
+      ).sort((a, b) => b.localeCompare(a)),
+    [allItems, year]
+  );
+  useEffect(() => {
+    if ((year === null || !years.includes(year)) && years.length) setYear(years[0]);
+  }, [year, years]);
+  useEffect(() => {
+    if (quarter !== "all" && !quarterOptions.includes(quarter)) setQuarter("all");
+  }, [quarter, quarterOptions]);
 
   const approveMut = useApproveReview();
   const rejectMut = useRejectReview();
@@ -342,7 +360,6 @@ function ReviewSection() {
     );
   };
 
-  const allItems = reviewRes?.data ?? [];
   const filtered = allItems.filter(
     (it) => (year === null || it.quarter.startsWith(`${year}-`)) && (quarter === "all" || it.quarter.endsWith(`-${quarter}`))
   );
@@ -392,14 +409,13 @@ function ReviewSection() {
             <label className="text-[11px] font-semibold text-muted-foreground ml-2">Quarter</label>
             <select
               value={quarter}
-              onChange={(e) => setQuarter(e.target.value as typeof quarter)}
+              onChange={(e) => setQuarter(e.target.value)}
               className="h-8 compact:h-11 compact:text-[16px] rounded-full border border-border/60 bg-card px-2 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
             >
               <option value="all">All quarters</option>
-              <option value="Q4">Q4</option>
-              <option value="Q3">Q3</option>
-              <option value="Q2">Q2</option>
-              <option value="Q1">Q1</option>
+              {quarterOptions.map((q) => (
+                <option key={q} value={q}>{q}</option>
+              ))}
             </select>
             <span className="ml-auto text-[10px] text-muted-foreground">
               {sorted.length} report{sorted.length === 1 ? "" : "s"}{year !== null ? ` · ${year}` : ""}

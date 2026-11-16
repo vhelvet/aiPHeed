@@ -169,7 +169,7 @@ async def list_review(
 
     Rows are seeded from real model output the first time a quarter is opened,
     and an existing decision is never reset by re-seeding. Omit `quarter` to
-    see every quarter at once.
+    see every quarter the served model forecasts at once.
     """
     resolved = svc.resolve_quarter(quarter) if quarter else None
     rows = await rv.list_items(db, quarter=resolved, status=status)

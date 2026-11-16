@@ -122,17 +122,39 @@ async def ensure_rows(db: AsyncSession, quarter: str) -> None:
     start command -- and moves to STAGED as soon as a forecast exists for it,
     which for a lazily seeded quarter is immediately.
 
-    Existing rows are left alone: re-seeding must never reset a decision an
-    admin already made, nor lift a rejection.
+    Re-seeding never resets a decision an admin already made, nor lifts a
+    rejection: an Approved or Rejected row keeps the score the admin acted on.
+    A row still awaiting a decision (Staged, or Pending without a rejection)
+    shows the forecast served now. Its score was copied when the row was
+    created, and the forecast is re-issued every month (or replaced by a new
+    model), so without this the queue and the early warning would show an
+    old forecast that no longer matches the map.
     """
     quarter = svc.resolve_quarter(quarter)
-    existing = set(
-        (await db.scalars(
-            select(ReviewRecord.province_id).where(ReviewRecord.quarter == quarter)
-        )).all()
-    )
-    missing = [p for p in svc.province_summary(quarter) if p["id"] not in existing]
+    rows = {
+        r.province_id: r
+        for r in (await db.scalars(select(ReviewRecord).where(ReviewRecord.quarter == quarter))).all()
+    }
+    provinces = svc.province_summary(quarter)
+
+    refreshed = 0
+    for province in provinces:
+        row = rows.get(province["id"])
+        if row is None or province["riskScore"] is None:
+            continue
+        undecided = row.status == STAGED or (row.status == PENDING and not row.rejection_reason)
+        if undecided and (row.risk_score != province["riskScore"] or row.risk_level != province["riskLevel"]
+                          or row.status != STAGED):
+            row.risk_score = province["riskScore"]
+            row.risk_level = province["riskLevel"]
+            row.status = STAGED
+            refreshed += 1
+
+    missing = [p for p in provinces if p["id"] not in rows]
     if not missing:
+        if refreshed:
+            await db.commit()
+            logger.info("review: refreshed %d undecided rows for %s to the served forecast", refreshed, quarter)
         return
 
     for province in missing:
@@ -163,18 +185,25 @@ async def list_items(
     quarter: str | None = None,
     status: str | None = None,
 ) -> list[ReviewRecord]:
-    """The review queue, newest quarter first then by risk descending."""
+    """
+    The review queue, newest quarter first then by risk descending.
+
+    Without a quarter, only the quarters the served model forecasts are listed.
+    Rows seeded under an earlier model for quarters it no longer forecasts
+    (E196 forecast 2027-Q3 and Q4; FINAL does not) stay in the table, so past
+    decisions are kept, but they have no forecast behind them and are not shown.
+    """
     if quarter:
         await ensure_rows(db, quarter)
+        quarters = [quarter]
     else:
         # Every served quarter gets its rows, not only the ones someone happened to open first
         # (the admin header only asks for the current quarter, which left Q2-Q4 unseeded).
-        for q in served_quarters():
+        quarters = served_quarters()
+        for q in quarters:
             await ensure_rows(db, q)
 
-    query = select(ReviewRecord)
-    if quarter:
-        query = query.where(ReviewRecord.quarter == quarter)
+    query = select(ReviewRecord).where(ReviewRecord.quarter.in_(quarters))
     if status:
         if status not in STATUSES and status not in API_STATUSES:
             raise ReviewError(

@@ -283,7 +283,8 @@ class ReviewRecord(Base):
     quarter = Column(String, nullable=False)
 
     # Snapshot of the model output at the time of review, so the queue shows
-    # what the reviewer acted on even if the model is later retrained.
+    # what the reviewer acted on even if the model is later retrained. A row
+    # still awaiting a decision follows the served forecast (review.ensure_rows).
     risk_score = Column(Float, nullable=False)
     risk_level = Column(String, nullable=False)
 
