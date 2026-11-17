@@ -288,7 +288,7 @@ const LEAD_METRICS = [
   ["rec", "Recall"],
   ["f1", "F1 (High)"],
   ["wf1", "Weighted F1"],
-  ["auc", "AUC"],
+  ["auc", "AUC-ROC"],
 ] as const;
 const BRIER = [
   ["LightGBM FINAL (RATE + MIND)", "0.123"],
@@ -300,7 +300,7 @@ const BRIER = [
 const RESULTS = [
   {
     t: "Lead time",
-    d: "Pooled over the 72 past forecasts, all five measures reach 75% (AUC 0.75) one and two quarters ahead; from three quarters ahead precision and F1 fall below 75%. Survey round by survey round, no lead time passes all five: in 2018 precision was 72.7%, and in 2021 only 1 of 4 High provinces was found (recall 25%). Under the rule that every round must pass, no lead time is proven reliable yet.",
+    d: "Pooled over the 72 past forecasts, all five measures reach 75% (AUC-ROC 0.75) one and two quarters ahead; from three quarters ahead precision and F1 fall below 75%. Survey round by survey round, no lead time passes all five: in 2018 precision was 72.7%, and in 2021 only 1 of 4 High provinces was found (recall 25%). Under the rule that every round must pass, no lead time is proven reliable yet.",
   },
   {
     t: "The 75% goal",
