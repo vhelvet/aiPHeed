@@ -1,22 +1,18 @@
+<img src="docs/assets/hero.png" alt="aiPHeed — food-insecurity risk forecasting dashboard" width="100%">
+
 <div align="center">
-  <img src="docs/user-manual/img/crops/logo-emblem.png" alt="aiPHeed Logo" width="260" />
-
-  <h1>aiPHeed</h1>
-
-  <p>A food-insecurity risk forecasting system for the five CALABARZON provinces,<br/>backed by an E196 LightGBM model with SHAP explanations and an interactive map dashboard.</p>
-
   <p>
     <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white" />
-    <img src="https://img.shields.io/badge/FastAPI-0.136.0-009688?style=flat-square&logo=fastapi&logoColor=white" />
-    <img src="https://img.shields.io/badge/LightGBM-4.6.0-9ACD32?style=flat-square" />
-    <img src="https://img.shields.io/badge/React-18.3-61DAFB?style=flat-square&logo=react&logoColor=black" />
+    <img src="https://img.shields.io/badge/FastAPI-0.136-009688?style=flat-square&logo=fastapi&logoColor=white" />
+    <img src="https://img.shields.io/badge/LightGBM-4.6-9ACD32?style=flat-square" />
+    <img src="https://img.shields.io/badge/SHAP-0.51-FF4B4B?style=flat-square" />
+    <img src="https://img.shields.io/badge/React-18.3-20232A?style=flat-square&logo=react&logoColor=61DAFB" />
     <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" />
     <img src="https://img.shields.io/badge/Vite-5.4-646CFF?style=flat-square&logo=vite&logoColor=white" />
   </p>
-
   <p>
     <a href="https://drive.google.com/file/d/1jTWFy2kj809mipEthBBRTCXNMAjYIO49/view?usp=drive_link">
-      <img src="https://img.shields.io/badge/User_Guide-PDF-EA4335?style=flat-square&logo=googledrive&logoColor=white" alt="User Guide" />
+      <img src="https://img.shields.io/badge/User_Guide-PDF-EA4335?style=for-the-badge&logo=googledrive&logoColor=white" alt="User Guide" />
     </a>
   </p>
 </div>
@@ -36,25 +32,30 @@ also in the repository at `docs/user-manual/aiPHeed_User_Manual.pdf`.
 
 **aiPHeed** forecasts, for each of the five CALABARZON provinces (Batangas,
 Cavite, Laguna, Quezon and Rizal), the chance that household food insecurity
-will be **HIGH** one to four quarters ahead. It explains what drives each
+will be **High** one and two quarters ahead. It explains what drives each
 forecast and shows it on an interactive map dashboard with province and
-municipal detail, charts, news evidence and PDF reports.
+municipal detail, charts, news evidence and PDF reports. Forecasts are issued
+automatically on the 10th of every month.
 
-The served model, **E196 LightGBM** (`e196-lgbm-avg5-laf-1.0`), forecasts the provincial
-share of households that are moderately or severely food insecure on the HFIAS
-scale (Household Food Insecurity Access Scale, as measured by FNRI's Expanded
-National Nutrition Survey). A province is **HIGH** when that share is 50 % or
-more. The number shown on the map and in the ranking is the **probability of
-HIGH** (0 to 1), with the forecast share of food-insecure households alongside
-it.
+The production model is **FINAL (RATE + MIND) LightGBM** (`final-rate-mind-1.0`,
+approved 2026-11-14, see `data/registry/registry.json`). It starts from each
+province's latest FNRI survey level, and a strongly regularised LightGBM learns how
+fast that level changes per quarter (RATE). Unpublished inputs are filled with
+their typical value and flagged as missing (MIND). A province is **High** when 50%
+or more of its households are moderately or severely food insecure on the HFIAS
+scale. The map shows the chance of High, and SHAP contributions explain each
+forecast.
 
-Tested on 72 chronological, as-of forecasts per lead against the ENNS 2018, 2019
-and 2021 survey rounds, E196 is **81.9 %, 80.6 %, 79.2 % and 76.4 % accurate**
-at one, two, three and four quarters ahead, against 62.5 % for reusing the
-latest survey. The same 72 forecasts were used to compare many model variants,
-so these figures may be slightly optimistic. After adjusting for that, the
-estimate is about 80 % over leads 1 to 3 (`docs/e196/RELIABILITY.md`).
-Independent confirmation against the sealed ENNS 2022 results is still pending.
+| Forecast | Accuracy | Precision | Recall | F1 (High) | AUC-ROC | Tested on |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 quarter ahead | **86.1%** | 80% | 80% | 80% | 0.898 | 72 provincial forecasts, 3 survey rounds |
+| 2 quarters ahead | **84.7%** | 76.9% | 80% | 78.4% | 0.899 | 72 provincial forecasts, 3 survey rounds |
+
+Walk-forward, as-of forecasts pooled over the ENNS 2018, 2019 and 2021 rounds,
+against 62.5% for reusing the latest survey. Only leads 1 and 2 pass all five
+measures at 75% or more, so the map shows only those. These are development
+results: every tested survey round was examined while the system was being built,
+and no unseen round has been scored yet.
 
 ---
 
@@ -130,13 +131,13 @@ and the **frontend** (the website, on port 8080). Use two terminal windows.
 **1. Clone the repository**
 
 ```bash
-git clone https://github.com/gwenndestura/aipheed-system.git
+git clone https://github.com/vhelvet/aiPHeed.git
 ```
 
 **2. Navigate into the backend folder**
 
 ```bash
-cd aipheed-system/backend
+cd aiPHeed/backend
 ```
 
 **3. Create and activate a virtual environment**
@@ -210,7 +211,7 @@ Start-up takes up to a minute. The server is ready at `http://localhost:8000`
 when the terminal shows:
 
 ```
-Serving e196-lgbm-avg5-laf-1.0 (E196 LightGBM (E184 averaged over 5 configurations, Lead-1 lagged averaging) food-insecurity risk) on the dashboard (strict)
+Serving final-rate-mind-1.0 (FINAL RATE + MIND LightGBM), issue <issue date> (strict)
 ```
 
 Leave this window open.
@@ -222,7 +223,7 @@ Leave this window open.
 **1. Open a second terminal and navigate into the frontend folder**
 
 ```bash
-cd aipheed-system/frontend
+cd aiPHeed/frontend
 ```
 
 **2. Install dependencies**
@@ -253,7 +254,7 @@ With the backend running:
 | Address | Expected |
 |---|---|
 | `http://127.0.0.1:8000/api/v1/health` | `{"status": "ok", ...}` |
-| `http://127.0.0.1:8000/api/v1/final/food-insecurity/outlook` | `"status": "approved"`, `"model": "e196-lgbm-avg5-laf-1.0"` |
+| `http://127.0.0.1:8000/api/v1/final/model-registry` | `"production"` → `"model_id": "final-rate-mind-1.0"` |
 | `http://127.0.0.1:8000/api/v1/provinces?quarter=2027-Q1` | five provinces, each with a `riskScore` |
 
 On the dashboard, the overall CALABARZON score for 2027-Q1 is **0.02** (low
@@ -325,23 +326,19 @@ outputs; they report errors that do not affect the served dashboard.
 
 ### Keeping the Forecast Current
 
-`backend/scripts/live_refresh_monthly.ps1` collects the newest public data and
-news once a month and prepares a refreshed E168 forecast for review. Because
-E196 is the production model, the refresh does not replace the E196 forecast
-being served. A new E196 forecast is prepared from the `backend` folder with
-`python -m app.e196.serve stage`, and the owner makes it the production
-forecast with `python -m app.e196.serve promote --approver "<name>"`; restart
-the backend afterwards. These are maintenance tasks for the deployed system and
-are not needed to run or evaluate it. The monthly script needs the
-`AIPHEED_PYTHON` environment variable to point at the Python environment that
-runs the news scorer.
+The FINAL model issues a new forecast on the 10th of every month. In
+deployment, the GitHub Actions workflow `.github/workflows/final-forecast-cycle.yml`
+calls the backend's protected cycle endpoint daily; it issues a forecast only when
+one is due. This is a maintenance task for the deployed system and is not needed
+to run or evaluate it. Earlier models (E168, E196) and their refresh scripts are
+kept for reference under `backend/app/` and `docs/`.
 
 ---
 
 ## Project Structure
 
 ```
-aipheed-system/
+aiPHeed/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                   # API start-up, including the strict model check
